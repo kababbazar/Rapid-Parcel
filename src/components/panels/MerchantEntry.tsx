@@ -111,6 +111,32 @@ export default function MerchantEntry({ merchants, onAdd, onUpdate, onDelete, on
     }
   };
 
+  const handleDownloadSample = () => {
+    const sampleData = [
+      {
+        name: 'Fashion Hub',
+        pageName: 'Fashion Hub Official',
+        pageLink: 'https://facebook.com/fashionhub',
+        phone: '01700000000',
+        address: 'Uttara, Dhaka',
+        deliveryCharges_inside: 60,
+        deliveryCharges_subArea: 100,
+        deliveryCharges_outside: 150,
+        codCharges_inside: 0,
+        codCharges_outside: 1,
+        weightCharges_inside: 10,
+        weightCharges_subArea: 15,
+        weightCharges_outside: 20
+      }
+    ];
+    const csv = Papa.unparse(sampleData);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'merchant_sample.csv';
+    link.click();
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex items-center justify-between">
@@ -119,6 +145,13 @@ export default function MerchantEntry({ merchants, onAdd, onUpdate, onDelete, on
           <p className="text-slate-500">Add and manage your shipping partners.</p>
         </div>
         <div className="flex gap-3">
+          <button 
+            onClick={handleDownloadSample}
+            className="flex items-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 border border-slate-200 rounded-xl hover:bg-slate-200 transition-colors text-sm font-medium"
+          >
+            <Download className="w-4 h-4" />
+            Sample CSV
+          </button>
           <button 
             onClick={handleExport}
             className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 transition-colors"

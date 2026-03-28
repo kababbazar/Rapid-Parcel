@@ -48,6 +48,7 @@ export default function DataEntry({
   const [searchTerm, setSearchTerm] = useState('');
   const [merchantFilter, setMerchantFilter] = useState('');
   const [areaFilter, setAreaFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   
   const [isDetecting, setIsDetecting] = useState(false);
@@ -85,7 +86,8 @@ export default function DataEntry({
                          p.invoiceNumber.includes(searchTerm);
     const matchesMerchant = !merchantFilter || p.merchantId === merchantFilter;
     const matchesArea = !areaFilter || p.areaId === areaFilter;
-    return matchesSearch && matchesMerchant && matchesArea;
+    const matchesStatus = !statusFilter || p.status === statusFilter;
+    return matchesSearch && matchesMerchant && matchesArea && matchesStatus;
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -201,6 +203,29 @@ export default function DataEntry({
     }
   };
 
+  const handleDownloadSample = () => {
+    const sampleData = [
+      {
+        date: new Date().toISOString().split('T')[0],
+        merchantId: merchants[0]?.id || 'm-123',
+        merchantInvoice: 'INV-001',
+        customerName: 'John Doe',
+        phone: '01712345678',
+        address: 'House 12, Road 5, Sector 10, Uttara, Dhaka',
+        areaId: areas[0]?.id || 'a-123',
+        weight: 1.5,
+        amount: 500,
+        status: 'Pending'
+      }
+    ];
+    const csv = Papa.unparse(sampleData);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'parcel_sample.csv';
+    link.click();
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex items-center justify-between">
@@ -209,6 +234,13 @@ export default function DataEntry({
           <p className="text-slate-500">Create and manage parcel shipments.</p>
         </div>
         <div className="flex gap-3">
+          <button 
+            onClick={handleDownloadSample}
+            className="flex items-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 border border-slate-200 rounded-xl hover:bg-slate-200 transition-colors text-sm font-medium"
+          >
+            <Download className="w-4 h-4" />
+            Sample CSV
+          </button>
           <button 
             onClick={handleExport}
             className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 transition-colors"
@@ -375,7 +407,73 @@ export default function DataEntry({
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all"
                 />
               </div>
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-slate-700">Status</label>
+                <select 
+                  required
+                  value={formData.status}
+                  onChange={e => setFormData({...formData, status: e.target.value as any})}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all"
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="Delivered">Delivered</option>
+                  <option value="Returned">Returned</option>
+                </select>
+              </div>
             </div>
+
+            {/* Charges Preview */}
+            {formData.merchantId && formData.areaId && (
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex flex-wrap gap-6 items-center">
+                <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Estimated Charges:</div>
+                {(() => {
+                  const merchant = merchants.find(m => m.id === formData.merchantId);
+                  const area = areas.find(a => a.id === formData.areaId);
+                  if (!merchant || !area) return null;
+
+                  let delivery = 0;
+                  if (area.siteType === 'Inside') delivery = merchant.deliveryCharges.inside;
+                  else if (area.siteType === 'Sub Area') delivery = merchant.deliveryCharges.subArea;
+                  else delivery = merchant.deliveryCharges.outside;
+
+                  const codRate = area.siteType === 'Inside' ? merchant.codCharges.inside : merchant.codCharges.outside;
+                  const cod = (formData.amount * codRate) / 100;
+
+                  const weightRate = area.siteType === 'Inside' ? merchant.weightCharges.inside : 
+                                    area.siteType === 'Sub Area' ? merchant.weightCharges.subArea : 
+                                    merchant.weightCharges.outside;
+                  const extraWeight = Math.max(0, formData.weight - 1);
+                  const weight = extraWeight * weightRate;
+
+                  const total = delivery + cod + weight;
+
+                  return (
+                    <>
+                      <div className="flex flex-col">
+                        <span className="text-[10px] text-slate-500 uppercase">Delivery</span>
+                        <span className="font-bold text-slate-900">{formatCurrency(delivery)}</span>
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-[10px] text-slate-500 uppercase">COD ({codRate}%)</span>
+                        <span className="font-bold text-slate-900">{formatCurrency(cod)}</span>
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-[10px] text-slate-500 uppercase">Weight</span>
+                        <span className="font-bold text-slate-900">{formatCurrency(weight)}</span>
+                      </div>
+                      <div className="flex flex-col ml-auto">
+                        <span className="text-[10px] text-orange-500 font-bold uppercase">Total Charge</span>
+                        <span className="font-black text-orange-600 text-lg">{formatCurrency(total)}</span>
+                      </div>
+                      <div className="flex flex-col border-l border-slate-200 pl-6">
+                        <span className="text-[10px] text-green-500 font-bold uppercase">Merchant Payable</span>
+                        <span className="font-black text-green-600 text-lg">{formatCurrency(formData.amount - total)}</span>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
 
             <div className="flex justify-end gap-3 pt-6">
               <button 
@@ -424,6 +522,16 @@ export default function DataEntry({
             <option value="">All Areas</option>
             {areas.map(a => <option key={a.id} value={a.id}>{a.area}</option>)}
           </select>
+          <select 
+            value={statusFilter}
+            onChange={e => setStatusFilter(e.target.value)}
+            className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm outline-none"
+          >
+            <option value="">All Status</option>
+            <option value="Pending">Pending</option>
+            <option value="Delivered">Delivered</option>
+            <option value="Returned">Returned</option>
+          </select>
           
           <div className="flex items-center gap-2 ml-auto">
             {selectedIds.length > 0 && (
@@ -471,6 +579,7 @@ export default function DataEntry({
                 <th className="px-6 py-4">Merchant</th>
                 <th className="px-6 py-4">Area</th>
                 <th className="px-6 py-4">Amount</th>
+                <th className="px-6 py-4">Status</th>
                 <th className="px-6 py-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -506,6 +615,16 @@ export default function DataEntry({
                     <td className="px-6 py-4">
                       <div className="font-bold text-slate-900">{formatCurrency(parcel.amount)}</div>
                       <div className="text-[10px] text-slate-400">{parcel.weight} KG</div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <span className={cn(
+                        "px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider",
+                        parcel.status === 'Pending' ? "bg-orange-100 text-orange-700" :
+                        parcel.status === 'Delivered' ? "bg-green-100 text-green-700" :
+                        "bg-red-100 text-red-700"
+                      )}>
+                        {parcel.status}
+                      </span>
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">

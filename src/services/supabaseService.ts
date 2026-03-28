@@ -4,13 +4,23 @@ import { Merchant, Area, Parcel, User } from '../types';
 export const supabaseService = {
   // Merchants
   async getMerchants() {
-    const { data, error } = await supabase.from('merchants').select('*');
-    if (error) throw error;
-    return data as Merchant[];
+    try {
+      const { data, error } = await supabase.from('merchants').select('*');
+      if (error) throw error;
+      return data as Merchant[];
+    } catch (error) {
+      console.error('Supabase getMerchants error:', error);
+      throw error;
+    }
   },
   async saveMerchant(merchant: Merchant) {
-    const { error } = await supabase.from('merchants').upsert(merchant);
-    if (error) throw error;
+    try {
+      const { error } = await supabase.from('merchants').upsert(merchant);
+      if (error) throw error;
+    } catch (error) {
+      console.error('Supabase saveMerchant error:', error);
+      throw error;
+    }
   },
   async deleteMerchant(id: string) {
     const { error } = await supabase.from('merchants').delete().eq('id', id);
@@ -19,17 +29,32 @@ export const supabaseService = {
 
   // Areas
   async getAreas() {
-    const { data, error } = await supabase.from('areas').select('*');
-    if (error) throw error;
-    return data as Area[];
+    try {
+      const { data, error } = await supabase.from('areas').select('*');
+      if (error) throw error;
+      return data as Area[];
+    } catch (error) {
+      console.error('Supabase getAreas error:', error);
+      throw error;
+    }
   },
   async saveArea(area: Area) {
-    const { error } = await supabase.from('areas').upsert(area);
-    if (error) throw error;
+    try {
+      const { error } = await supabase.from('areas').upsert(area);
+      if (error) throw error;
+    } catch (error) {
+      console.error('Supabase saveArea error:', error);
+      throw error;
+    }
   },
   async saveAreas(areas: Area[]) {
-    const { error } = await supabase.from('areas').upsert(areas);
-    if (error) throw error;
+    try {
+      const { error } = await supabase.from('areas').upsert(areas);
+      if (error) throw error;
+    } catch (error) {
+      console.error('Supabase saveAreas error:', error);
+      throw error;
+    }
   },
   async deleteArea(id: string) {
     const { error } = await supabase.from('areas').delete().eq('id', id);
@@ -38,13 +63,23 @@ export const supabaseService = {
 
   // Parcels
   async getParcels() {
-    const { data, error } = await supabase.from('parcels').select('*').order('date', { ascending: false });
-    if (error) throw error;
-    return data as Parcel[];
+    try {
+      const { data, error } = await supabase.from('parcels').select('*').order('date', { ascending: false });
+      if (error) throw error;
+      return data as Parcel[];
+    } catch (error) {
+      console.error('Supabase getParcels error:', error);
+      throw error;
+    }
   },
   async saveParcel(parcel: Parcel) {
-    const { error } = await supabase.from('parcels').upsert(parcel);
-    if (error) throw error;
+    try {
+      const { error } = await supabase.from('parcels').upsert(parcel);
+      if (error) throw error;
+    } catch (error) {
+      console.error('Supabase saveParcel error:', error);
+      throw error;
+    }
   },
   async deleteParcel(id: string) {
     const { error } = await supabase.from('parcels').delete().eq('id', id);

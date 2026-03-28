@@ -24,23 +24,42 @@ export default function App() {
   const [showIntro, setShowIntro] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [darkMode, setDarkMode] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   
   // Auth State
-  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
-  const [users, setUsers] = useState<AppUser[]>([]);
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
+    const saved = localStorage.getItem('rp_current_user');
+    return saved ? JSON.parse(saved) : null;
+  });
+  const [users, setUsers] = useState<AppUser[]>(() => {
+    const saved = localStorage.getItem('rp_users');
+    return saved ? JSON.parse(saved) : [];
+  });
   
   // Data State
-  const [merchants, setMerchants] = useState<Merchant[]>([]);
-  const [areas, setAreas] = useState<Area[]>([]);
-  const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [merchants, setMerchants] = useState<Merchant[]>(() => {
+    const saved = localStorage.getItem('rp_merchants');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [areas, setAreas] = useState<Area[]>(() => {
+    const saved = localStorage.getItem('rp_areas');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [parcels, setParcels] = useState<Parcel[]>(() => {
+    const saved = localStorage.getItem('rp_parcels');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [darkMode, setDarkMode] = useState(() => {
+    const saved = localStorage.getItem('rp_dark_mode');
+    return saved ? JSON.parse(saved) : false;
+  });
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
   
   // Print State
   const [printData, setPrintData] = useState<{ parcels: Parcel[], type: 'POS' | 'Invoice' } | null>(null);
 
-  // Load data from Supabase (with localStorage fallback)
+  // Load data from Supabase
   const fetchData = async () => {
     setIsSyncing(true);
     try {
@@ -51,69 +70,39 @@ export default function App() {
         supabaseService.getUsers()
       ]);
       
-      setMerchants(m.length > 0 ? m : merchants);
-      setAreas(a.length > 0 ? a : areas);
-      setParcels(p.length > 0 ? p : parcels);
-      setUsers(u.length > 0 ? u : users);
-
-      // Sample Data if everything is empty
-      if (m.length === 0 && a.length === 0 && p.length === 0 && merchants.length === 0) {
-        const sampleMerchant: Merchant = {
-          id: 'm1',
-          name: 'Fashion Hub',
-          pageName: 'Fashion Hub Official',
-          phone: '01711223344',
-          address: 'Banani, Dhaka',
-          deliveryCharges: { inside: 60, subArea: 100, outside: 150 },
-          codCharges: { inside: 0, outside: 1 },
-          weightCharges: { inside: 10, subArea: 15, outside: 20 },
-        };
-        const sampleArea: Area = {
-          id: 'a1',
-          siteType: 'Inside',
-          district: 'Dhaka',
-          area: 'Uttara Sector 10',
-          postCode: '1230',
-          homeDelivery: true,
-        };
-        setMerchants([sampleMerchant]);
-        setAreas([sampleArea]);
-      }
+      // Only update state if we actually got data from Supabase
+      // This prevents overwriting local data with empty arrays if tables are empty
+      if (m && m.length > 0) setMerchants(m);
+      if (a && a.length > 0) setAreas(a);
+      if (p && p.length > 0) setParcels(p);
+      if (u && u.length > 0) setUsers(u);
 
       setIsOnline(true);
-      toast.success('Data synced with Supabase');
-    } catch (error) {
+      if (m?.length > 0 || a?.length > 0 || p?.length > 0) {
+        toast.success('Data synced with Supabase');
+      }
+    } catch (error: any) {
       console.error('Failed to fetch from Supabase:', error);
       setIsOnline(false);
       
-      // Fallback to localStorage
-      const savedMerchants = localStorage.getItem('rp_merchants');
-      const savedAreas = localStorage.getItem('rp_areas');
-      const savedParcels = localStorage.getItem('rp_parcels');
-      const savedUsers = localStorage.getItem('rp_users');
-
-      if (savedMerchants) setMerchants(JSON.parse(savedMerchants));
-      if (savedAreas) setAreas(JSON.parse(savedAreas));
-      if (savedParcels) setParcels(JSON.parse(savedParcels));
-      if (savedUsers) setUsers(JSON.parse(savedUsers));
-      
-      toast.error('Using offline data. Please check Supabase connection.');
+      const errorMsg = error?.message || 'Could not connect to Supabase';
+      if (errorMsg !== 'Supabase not configured') {
+        toast.error(`Cloud Sync Error: ${errorMsg}`);
+      }
     } finally {
       setIsSyncing(false);
+      setIsInitialLoad(false);
     }
   };
 
   useEffect(() => {
     fetchData();
-    
-    const savedDarkMode = localStorage.getItem('rp_dark_mode');
-    const savedCurrentUser = localStorage.getItem('rp_current_user');
-    if (savedDarkMode) setDarkMode(JSON.parse(savedDarkMode));
-    if (savedCurrentUser) setCurrentUser(JSON.parse(savedCurrentUser));
   }, []);
 
   // Save data to localStorage (as backup)
   useEffect(() => {
+    if (isInitialLoad) return; // Don't save empty state during initial load
+
     localStorage.setItem('rp_merchants', JSON.stringify(merchants));
     localStorage.setItem('rp_areas', JSON.stringify(areas));
     localStorage.setItem('rp_parcels', JSON.stringify(parcels));
@@ -130,11 +119,11 @@ export default function App() {
     } else {
       document.documentElement.classList.remove('dark');
     }
-  }, [merchants, areas, parcels, darkMode, users, currentUser]);
+  }, [merchants, areas, parcels, darkMode, users, currentUser, isInitialLoad]);
 
   // CRUD Handlers with Supabase Sync
   const addMerchant = async (m: Merchant) => {
-    setMerchants([...merchants, m]);
+    setMerchants(prev => [...prev, m]);
     try {
       await supabaseService.saveMerchant(m);
     } catch (e) {
@@ -143,7 +132,7 @@ export default function App() {
   };
 
   const updateMerchant = async (m: Merchant) => {
-    setMerchants(merchants.map(item => item.id === m.id ? m : item));
+    setMerchants(prev => prev.map(item => item.id === m.id ? m : item));
     try {
       await supabaseService.saveMerchant(m);
     } catch (e) {
@@ -152,7 +141,7 @@ export default function App() {
   };
 
   const deleteMerchant = async (id: string) => {
-    setMerchants(merchants.filter(m => m.id !== id));
+    setMerchants(prev => prev.filter(m => m.id !== id));
     try {
       await supabaseService.deleteMerchant(id);
     } catch (e) {
@@ -161,7 +150,7 @@ export default function App() {
   };
 
   const bulkDeleteMerchants = async (ids: string[]) => {
-    setMerchants(merchants.filter(m => !ids.includes(m.id)));
+    setMerchants(prev => prev.filter(m => !ids.includes(m.id)));
     try {
       await Promise.all(ids.map(id => supabaseService.deleteMerchant(id)));
     } catch (e) {
@@ -170,7 +159,7 @@ export default function App() {
   };
 
   const addArea = async (a: Area) => {
-    setAreas([...areas, a]);
+    setAreas(prev => [...prev, a]);
     try {
       await supabaseService.saveArea(a);
     } catch (e) {
@@ -179,7 +168,7 @@ export default function App() {
   };
 
   const updateArea = async (a: Area) => {
-    setAreas(areas.map(item => item.id === a.id ? a : item));
+    setAreas(prev => prev.map(item => item.id === a.id ? a : item));
     try {
       await supabaseService.saveArea(a);
     } catch (e) {
@@ -188,7 +177,7 @@ export default function App() {
   };
 
   const deleteArea = async (id: string) => {
-    setAreas(areas.filter(a => a.id !== id));
+    setAreas(prev => prev.filter(a => a.id !== id));
     try {
       await supabaseService.deleteArea(id);
     } catch (e) {
@@ -197,7 +186,7 @@ export default function App() {
   };
 
   const bulkDeleteAreas = async (ids: string[]) => {
-    setAreas(areas.filter(a => !ids.includes(a.id)));
+    setAreas(prev => prev.filter(a => !ids.includes(a.id)));
     try {
       await Promise.all(ids.map(id => supabaseService.deleteArea(id)));
     } catch (e) {
@@ -206,7 +195,7 @@ export default function App() {
   };
 
   const bulkAddAreas = async (newAreas: Area[]) => {
-    setAreas([...areas, ...newAreas]);
+    setAreas(prev => [...prev, ...newAreas]);
     try {
       await supabaseService.saveAreas(newAreas);
       toast.success(`${newAreas.length} areas added successfully`);
@@ -216,7 +205,7 @@ export default function App() {
   };
 
   const addParcel = async (p: Parcel) => {
-    setParcels([p, ...parcels]);
+    setParcels(prev => [p, ...prev]);
     try {
       await supabaseService.saveParcel(p);
     } catch (e) {
@@ -225,7 +214,7 @@ export default function App() {
   };
 
   const updateParcel = async (p: Parcel) => {
-    setParcels(parcels.map(item => item.id === p.id ? p : item));
+    setParcels(prev => prev.map(item => item.id === p.id ? p : item));
     try {
       await supabaseService.saveParcel(p);
     } catch (e) {
@@ -234,7 +223,7 @@ export default function App() {
   };
 
   const deleteParcel = async (id: string) => {
-    setParcels(parcels.filter(p => p.id !== id));
+    setParcels(prev => prev.filter(p => p.id !== id));
     try {
       await supabaseService.deleteParcel(id);
     } catch (e) {
@@ -243,7 +232,7 @@ export default function App() {
   };
 
   const bulkDeleteParcels = async (ids: string[]) => {
-    setParcels(parcels.filter(p => !ids.includes(p.id)));
+    setParcels(prev => prev.filter(p => !ids.includes(p.id)));
     try {
       await Promise.all(ids.map(id => supabaseService.deleteParcel(id)));
     } catch (e) {
@@ -253,7 +242,7 @@ export default function App() {
 
   // User Handlers
   const addUser = async (u: AppUser) => {
-    setUsers([...users, u]);
+    setUsers(prev => [...prev, u]);
     try {
       await supabaseService.saveUser(u);
     } catch (e) {
@@ -262,14 +251,14 @@ export default function App() {
   };
 
   const updateUser = async (u: AppUser) => {
-    setUsers(users.map(item => item.id === u.id ? u : item));
+    setUsers(prev => prev.map(item => item.id === u.id ? u : item));
     try {
       await supabaseService.saveUser(u);
     } catch (e) {
       toast.error('Failed to sync user update');
     }
   };
-  const deleteUser = (id: string) => setUsers(users.filter(u => u.id !== id));
+  const deleteUser = (id: string) => setUsers(prev => prev.filter(u => u.id !== id));
   const handleLogout = () => {
     setCurrentUser(null);
     setActiveTab('dashboard');

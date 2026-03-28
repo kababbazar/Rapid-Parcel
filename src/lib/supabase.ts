@@ -22,7 +22,7 @@ try {
 } catch (error) {
   console.error('Failed to initialize Supabase client:', error);
   // Create a mock client that returns errors for all calls
-  const mockResult = { data: [], error: null };
+  const mockResult = { data: [], error: new Error('Supabase not configured') };
   const createChainableMock = (): any => {
     const p = Promise.resolve(mockResult);
     const handler: ProxyHandler<any> = {
